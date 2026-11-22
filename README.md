@@ -10,6 +10,22 @@ evaluating fraud-alert methods, and supporting evidence-based human review.
 Interactive transaction exploration using Streamlit, Python, and SQLite.
 
 
+## Analyst cohort dashboard
+
+After **Apply filters**, inspect:
+- Fraud-labeled and legacy-flagged shares within the selected cohort.
+- Activity over simulation time, with selectable transaction/label/flag counts.
+- Fraud-labeled share by transaction type, with explicit denominators.
+- Aggregate detail tables and a downloadable JSON summary.
+
+Charts use **all matches**, independently of the 200 displayed records. Timeline
+output is limited to 24 buckets; zero-count gaps remain visible. Demo data is
+deliberately enriched, so these shares do not estimate population fraud rates.
+Labels and flags are historical dataset fields, not model risk scores.
+
+Read [dashboard scope, interpretation and tests](docs/cohort_dashboard.md).
+GitHub Actions now runs the offline regression suite on pushes and pull requests.
+
 ## Try the interactive demo
 
 Open **[the hosted dashboard](https://fraud-investigation-lab-ttgscwsrbvy8hh42n6rxe8.streamlit.app/)** in your browser—no local installation is needed. Choose **Demo sample**, then click **Apply filters** to explore the curated transactions.
@@ -72,7 +88,7 @@ After installing dependencies and activating the environment:
 python -m unittest discover -s tests -t . -v
 ```
 
-The suite has 97 tests, using controlled temporary databases. An additional
+The suite has 104 tests, using controlled temporary databases. An additional
 Streamlit AppTest check of the committed demo snapshot successfully displayed
 2,579 / 116 / 16 with no full local database.
 

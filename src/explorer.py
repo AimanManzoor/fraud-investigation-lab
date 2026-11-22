@@ -16,7 +16,10 @@ def format_amount(units):
 
 def explore(database, *, kind=None, step_min=1, step_max=None,
             amount_min="0", amount_max=None, fraud=None, legacy=None, limit=200,
-            account_id=None):
+            account_id=None, include_timeline=False):
+    if type(include_timeline) is not bool:
+        raise ValueError("include_timeline must be a boolean.")
+
     for value in (step_min, step_max):
         if value is not None and (
             type(value) is not int or not 1 <= value <= MAX_INTEGER
@@ -92,6 +95,37 @@ def explore(database, *, kind=None, step_min=1, step_max=None,
             )
         ]
 
+        timeline = []
+        if include_timeline:
+            bounds = connection.execute(
+                "SELECT MIN(step), MAX(step) FROM transactions" + where, parameters
+            ).fetchone()
+            if bounds[0] is not None:
+                first, last = bounds
+                width = max(1, (last - first + 1 + 23) // 24)
+                buckets = {
+                    row["bucket"]: dict(row)
+                    for row in connection.execute(
+                        "SELECT (step - ?) / ? AS bucket, COUNT(*) AS records, "
+                        "SUM(is_fraud) AS fraud_labels, SUM(legacy_flag) AS legacy_flags "
+                        "FROM transactions" + where +
+                        " GROUP BY bucket ORDER BY bucket",
+                        [first, width, *parameters],
+                    )
+                }
+                for index in range((last - first) // width + 1):
+                    counts = buckets.get(index, {
+                        "records": 0, "fraud_labels": 0, "legacy_flags": 0,
+                    })
+                    start = first + index * width
+                    end = min(last, first + (index + 1) * width - 1)
+                    timeline.append({
+                        "step_start": start, "step_end": end,
+                        "records": counts["records"],
+                        "fraud_labels": counts["fraud_labels"],
+                        "legacy_flags": counts["legacy_flags"],
+                    })
+
         rows = []
         for row in connection.execute(
             "SELECT * FROM transactions" + where +
@@ -102,10 +136,13 @@ def explore(database, *, kind=None, step_min=1, step_max=None,
             record["amount"] = format_amount(record.pop("amount_minor"))
             rows.append(record)
 
-    return {
+    result = {
         "total": sum(group["records"] for group in groups),
         "fraud_labels": sum(group["fraud_labels"] for group in groups),
         "legacy_flags": sum(group["legacy_flags"] for group in groups),
         "groups": groups,
         "rows": rows,
     }
+    if include_timeline:
+        result["timeline"] = timeline
+    return result

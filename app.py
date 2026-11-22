@@ -6,6 +6,7 @@ from pathlib import Path
 import streamlit as st
 
 from src.explorer import TYPES, explore
+from src.cohort_dashboard import render_cohort_dashboard
 from src.demo import NOTICE, explore_demo
 from src.alert_evaluation import evaluate_source
 from src.candidate_rule import DEFAULT_THRESHOLD, compare_source
@@ -153,6 +154,7 @@ def main(database=None):
                     fraud=None if fraud == "All" else int(fraud),
                     legacy=None if legacy == "All" else int(legacy),
                     account_id=account_id.strip() or None,
+                    include_timeline=True,
                 )
             st.session_state["explorer_result"] = result
 
@@ -186,6 +188,10 @@ def main(database=None):
     if not result["rows"]:
         st.warning("No matching transactions. Try broader filters.")
         return
+
+    render_cohort_dashboard(
+        result, source_kind="demo" if query is explore_demo else "full"
+    )
 
     st.subheader("Transaction counts by type")
     st.bar_chart(result["groups"], x="transaction_type", y="records")
