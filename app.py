@@ -5,6 +5,8 @@ from pathlib import Path
 
 import streamlit as st
 
+from src.fraud_economics import economics
+from src.investigation_priority import replay
 from src.explorer import TYPES, explore
 from src.cohort_dashboard import render_cohort_dashboard
 from src.demo import NOTICE, explore_demo
@@ -12,6 +14,49 @@ from src.alert_evaluation import evaluate_source
 from src.candidate_rule import DEFAULT_THRESHOLD, compare_source
 
 DEFAULT_DATABASE = Path(__file__).resolve().parent / "data/fraud_typed.db"
+
+
+def render_simulator(database, source_kind, source_key, threshold):
+    st.caption("End-of-day simulation across the entire source using the candidate threshold above. "
+               "Every 24 steps, review the largest alerts first. Excess alerts expire. "
+               "Labels score outcomes only. All costs are hypothetical dataset units.")
+    cap, review, loss, recovery, extra = st.columns(5)
+    capacity = cap.number_input("Reviews per day", 0, 10000000, 100, key="daily_capacity")
+    review_cost = review.number_input("Cost per review", 0, 1000000, 15)
+    average_loss = loss.number_input("Loss per fraud", 0, 100000000, 2000)
+    rate = recovery.slider("Recovery (%)", 0, 100, 70, key="recovery_pct")
+    false_cost = extra.number_input("Extra false review cost", 0, 1000000, 25)
+    key = (source_key, threshold, capacity)
+    if st.button("Simulate review queues", key="simulate"):
+        st.session_state.pop("queue_snapshot", None)
+        try:
+            snapshot = replay(database, source_kind, threshold, capacity)
+        except (OSError, sqlite3.Error, ValueError):
+            st.error("Simulation unavailable. Check the source, transaction fields and candidate threshold.")
+            return
+        st.session_state.queue_snapshot = (key, snapshot)
+    stored = st.session_state.get("queue_snapshot")
+    if not stored or stored[0] != key:
+        st.caption("Run again after changing capacity, threshold or source. Cost changes update instantly.")
+        return
+    snapshot = stored[1]
+    results = economics(snapshot, review_cost, average_loss, rate, false_cost)
+    st.write(f"{snapshot['records']:,} transactions · {snapshot['labels']:,} synthetic fraud labels · "
+             f"TRANSFER threshold {threshold} · {capacity:,} slots per day")
+    for column, row in zip(st.columns(3), results):
+        delta = row["Net value"] - results[0]["Net value"]
+        column.metric(row["Policy"] + " net value", f"{row['Net value']:,.2f}",
+                      None if row is results[0] else f"{delta:+,.2f} vs legacy")
+    st.dataframe(results, hide_index=True)
+    st.caption("Replace uses the candidate alone. Combine takes either rule once. "
+               "Net value = simulated recovery − review costs − extra false review costs. "
+               "ROI divides net value by total cost and is blank at zero cost. "
+               "Missed exposure covers unreviewed labels. These figures are illustrative.")
+    report = dict(snapshot, review_cost=review_cost, loss_per_fraud=average_loss,
+                  recovery_pct=rate, extra_false_cost=false_cost, results=results,
+                  policy="Synthetic 24-step batches, largest amount first, then step and ID, no carryover")
+    st.download_button("Download simulated impact", json.dumps(report, indent=2),
+                       file_name="simulated_review_impact.json", mime="application/json")
 
 
 def main(database=None):
@@ -43,6 +88,7 @@ def main(database=None):
         st.session_state.pop("explorer_result", None)
         st.session_state.pop("legacy_evaluation", None)
         st.session_state.pop("candidate_comparison", None)
+        st.session_state.pop("queue_snapshot", None)
         st.session_state["explorer_source"] = source_key
 
 
@@ -149,6 +195,9 @@ def main(database=None):
             ], hide_index=True)
             st.download_button('Download rule comparison', json.dumps(comparison, indent=2),
                                file_name=f"candidate_comparison_{comparison['source_kind']}.json", mime='application/json')
+
+    with st.expander("Simulate investigation costs and daily capacity"):
+        render_simulator(database, "demo" if query is explore_demo else "full", source_key, rule_threshold)
 
     with st.expander('Chronological threshold evaluation protocol', expanded=False):
         st.write('Choose an alert threshold on earlier simulation steps under a maximum-alerts-per-step capacity, save the selection, then evaluate that frozen choice on later steps with a separate local command.')

@@ -10,6 +10,39 @@ evaluating fraud-alert methods, and supporting evidence-based human review.
 Interactive transaction exploration using Streamlit, Python, and SQLite.
 
 
+## How many alerts can a team afford to review?
+
+1. Choose **Demo sample**. In **Compare an experimental alert rule**, set the threshold to `2000000`.
+2. Open **Simulate investigation costs and daily capacity** and click **Simulate review queues**.
+3. Change recovery to 5% and watch the combined policy lose its advantage. Try one daily slot and rerun.
+
+At 100 reviews per day, 15 units per review, 25 extra per false review,
+2,000 loss per fraud and 70% recovery, the enriched demo gives these totals.
+
+| Policy | Reviews | Fraud labels reviewed | False reviews | Missed labels | Simulated net value |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Legacy | 16 | 16 | 0 | 100 | 22,160 |
+| Replace with candidate | 30 | 16 | 14 | 100 | 21,600 |
+| Combine both | 34 | 20 | 14 | 96 | 27,140 |
+
+The combined policy adds 620 units of cost to cover four more labels.
+It breaks even against legacy at 7.75% recovery under these assumptions.
+At one daily slot, only 13 labels reach review under the combined policy.
+
+The simulation batches the entire source into 24-step days starting at step 1.
+Each policy takes the largest amounts first, breaking ties by earlier step
+then lower record ID. Overlapping alerts count once and overflow expires.
+Labels score the selected reviews after ranking. No calibrated risk model
+or live intervention is involved.
+
+Net value equals reviewed fraud labels × assumed loss × recovery fraction
+less all review costs and extra false-review costs. ROI divides net value
+by those costs and is undefined at zero cost. Missed exposure counts
+unreviewed labels × assumed loss separately to avoid double counting.
+Download the JSON for aggregate results and assumptions. The enriched sample
+and hypothetical dataset units cannot establish actual savings or staffing needs.
+Full-source simulation performance remains unverified.
+
 ## Would replacing a rule drop existing alerts?
 
 Choose **Demo sample**, open **Compare an experimental alert rule**, enter
@@ -104,7 +137,7 @@ After installing dependencies and activating the environment:
 python -m unittest discover -s tests -t . -v
 ```
 
-The suite has 104 tests, using controlled temporary databases. An additional
+The suite has 111 tests, using controlled temporary databases. An additional
 Streamlit AppTest check of the committed demo snapshot successfully displayed
 2,579 / 116 / 16 with no full local database.
 
