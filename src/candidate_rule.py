@@ -32,6 +32,9 @@ def compare_database(database, *, source_kind, threshold=DEFAULT_THRESHOLD):
     legacy_counts, candidate_counts = dict(empty), dict(empty)
     cells = {(1, 1): 'true_positives', (0, 1): 'false_positives',
              (1, 0): 'false_negatives', (0, 0): 'true_negatives'}
+    groups = {(0, 1): 'candidate_only', (1, 0): 'legacy_only',
+              (1, 1): 'both', (0, 0): 'neither'}
+    overlap = {group: {'records': 0, 'fraud_labels': 0} for group in groups.values()}
     # One snapshot and grouped query; parameters never enter SQL source text.
     sql = (
         "SELECT is_fraud, legacy_flag, "
@@ -46,12 +49,28 @@ def compare_database(database, *, source_kind, threshold=DEFAULT_THRESHOLD):
             if (invalid or type(label) is not int or type(legacy) is not int or
                     label not in (0, 1) or legacy not in (0, 1)):
                 raise ValueError('Comparison requires valid types, amounts, and complete binary labels/flags.')
+            group = overlap[groups[legacy, candidate]]
+            group['records'] += count
+            group['fraud_labels'] += count * label
             legacy_counts[cells[label, legacy]] += count
             candidate_counts[cells[label, candidate]] += count
     legacy = summarize_counts(legacy_counts, source_kind=source_kind)
     candidate = summarize_counts(candidate_counts, source_kind=source_kind,
                                  evaluation='experimental_candidate_vs_synthetic_labels')
-    return {'comparison': 'transfer_amount_v1_vs_recorded_legacy_flag',
+    added = overlap['candidate_only']
+    removed = overlap['legacy_only']
+    impact = {}
+    for strategy, drop in [('replace', True), ('combine', False)]:
+        reviews = added['records'] - (removed['records'] if drop else 0)
+        captured = added['fraud_labels'] - (removed['fraud_labels'] if drop else 0)
+        impact[strategy] = {
+            'alert_change': reviews,
+            'fraud_labels_alerted_change': captured,
+            'false_alert_change': reviews - captured,
+            'missed_fraud_labels': overlap['neither']['fraud_labels'] +
+                                   (removed['fraud_labels'] if drop else 0),
+        }
+    return {'alert_overlap': overlap, 'impact_vs_legacy': impact, 'comparison': 'transfer_amount_v1_vs_recorded_legacy_flag',
             'source_kind': source_kind, 'synthetic_data': True,
             'scope': candidate['scope'], 'total_records': candidate['total_records'],
             'rule': {'id': 'transfer_amount_v1', 'transaction_type': 'TRANSFER',

@@ -44,6 +44,19 @@ class CandidateRuleTests(unittest.TestCase):
         self.assertEqual(comparison['candidate']['metrics']['precision'], 0.5)
         self.assertEqual(comparison['rule']['threshold_minor'], 10000)
 
+    def test_replacement_can_lose_cases_at_equal_volume(self):
+        result = compare_database(self.database, source_kind="full", threshold="100")
+        overlap = result["alert_overlap"]
+        self.assertEqual(sum(group["records"] for group in overlap.values()), 6)
+        self.assertEqual(overlap["legacy_only"], {"records": 1, "fraud_labels": 1})
+        self.assertEqual(overlap["candidate_only"], {"records": 1, "fraud_labels": 0})
+        self.assertEqual(result["impact_vs_legacy"]["replace"], {
+            "alert_change": 0, "fraud_labels_alerted_change": -1,
+            "false_alert_change": 1, "missed_fraud_labels": 2})
+        self.assertEqual(result["impact_vs_legacy"]["combine"], {
+            "alert_change": 1, "fraud_labels_alerted_change": 0,
+            "false_alert_change": 1, "missed_fraud_labels": 1})
+
     def test_labels_and_legacy_flags_do_not_change_candidate_alerts(self):
         first = compare_database(self.database, source_kind='full', threshold='100')
         with sqlite3.connect(self.database) as conn:
@@ -116,6 +129,17 @@ class CandidateAppTests(unittest.TestCase):
         fixture.setUp()
         self.addCleanup(fixture.doCleanups)
         self.database = fixture.database
+
+    def test_strategy_switch_preserves_shared_alerts(self):
+        app = AppTest.from_string("from app import main\nmain(" + repr(str(self.database)) + ")").run()
+        app.text_input(key="rule_threshold").set_value("2.01").run()
+        app.button(key="compare_candidate").click().run()
+        self.assertFalse(app.exception)
+        self.assertEqual([metric.value for metric in app.metric], ["+0", "+1", "-1"])
+        app.radio(key="alert_strategy").set_value("Combine both").run()
+        self.assertFalse(app.exception)
+        self.assertEqual([metric.value for metric in app.metric], ["+1", "+1", "+0"])
+        self.assertEqual(sum(app.dataframe[1].value["Transactions"]), 4)
 
     def test_comparison_ignores_filters_and_hides_when_threshold_changes(self):
         app = AppTest.from_string('from app import main\nmain('+repr(str(self.database))+')').run()

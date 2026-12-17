@@ -10,6 +10,22 @@ evaluating fraud-alert methods, and supporting evidence-based human review.
 Interactive transaction exploration using Streamlit, Python, and SQLite.
 
 
+## Would replacing a rule drop existing alerts?
+
+Choose **Demo sample**, open **Compare an experimental alert rule**, enter
+`2000000` and click **Compare candidate and legacy**. Switch between
+**Replace legacy** and **Combine both** to compare the review workload.
+
+In this enriched synthetic demo, replacement adds four previously missed
+fraud-labeled transactions and drops four others, leaving the total caught
+unchanged. Combining both rules keeps those four and adds 18 alerts,
+including 14 false alerts. This threshold illustrates the tradeoff. It has
+no validation as an operating threshold.
+
+The downloadable comparison includes the four overlap groups and both
+strategies. Counts cover the entire selected source, regardless of explorer
+filters. The comparison uses one read-only snapshot and triggers no actions.
+
 ## Analyst cohort dashboard
 
 After **Apply filters**, inspect:

@@ -129,6 +129,24 @@ def main(database=None):
                             for name, value in report['metrics'].items()})
                 comparison_rows.append(row)
             st.dataframe(comparison_rows, hide_index=True)
+            st.subheader("What would change in the review queue?")
+            st.caption("Changes are relative to the recorded legacy flag. Combining rules counts each transaction once.")
+            strategy = st.radio("Alert strategy", ["Replace legacy", "Combine both"],
+                                horizontal=True, key="alert_strategy")
+            impact = comparison["impact_vs_legacy"]["replace" if strategy == "Replace legacy" else "combine"]
+            columns = st.columns(3)
+            columns[0].metric("Change in alerts", f"{impact['alert_change']:+,}")
+            columns[1].metric("Change in fraud labels alerted", f"{impact['fraud_labels_alerted_change']:+,}")
+            columns[2].metric("Change in false alerts", f"{impact['false_alert_change']:+,}")
+            st.write(f"Fraud-labeled transactions still missed: {impact['missed_fraud_labels']:,}")
+            overlap = comparison["alert_overlap"]
+            st.dataframe([
+                {"Flagged by": label, "Transactions": overlap[key]["records"],
+                 "Fraud-labeled": overlap[key]["fraud_labels"],
+                 "Other transactions": overlap[key]["records"] - overlap[key]["fraud_labels"]}
+                for key, label in [("candidate_only", "Candidate only"), ("legacy_only", "Legacy only"),
+                                   ("both", "Both"), ("neither", "Neither")]
+            ], hide_index=True)
             st.download_button('Download rule comparison', json.dumps(comparison, indent=2),
                                file_name=f"candidate_comparison_{comparison['source_kind']}.json", mime='application/json')
 
