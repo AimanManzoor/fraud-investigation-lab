@@ -89,7 +89,7 @@ def main(database=None):
         st.session_state.pop("explorer_result", None)
         st.session_state.pop("legacy_evaluation", None)
         st.session_state.pop("candidate_comparison", None)
-        for key in ("exercise", "first_pick", "review_result"):
+        for key in ("exercise", "first_pick", "locked_forecast", "review_result"):
             st.session_state.pop(key, None)
         st.session_state.pop("queue_snapshot", None)
         st.session_state["explorer_source"] = source_key

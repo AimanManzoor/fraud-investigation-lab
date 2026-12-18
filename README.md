@@ -19,6 +19,25 @@ reason. **Reveal results** compares your first choice, the rule and your final
 choice at exactly three reviews each. Inspect individual swaps and download
 the JSON comparison. Decisions live in session memory only.
 
+### Did advice help?
+
+Before and after the recommendation, optionally estimate the probability
+that at least two picks carry a fraud label. The first forecast locks before
+advice appears. A forecast of 80% scores 0.04 squared error if the event
+occurs and 0.64 otherwise. One observation cannot establish calibration.
+
+After reveal, compare the final decision for each transfer against both
+your initial selection and the amount rule. On initial disagreements,
+you either followed the rule or held your override. On agreements you
+either kept the decision or introduced a new override. Swapping one
+pick changes two case decisions, but only one review slot. The JSON
+includes the case outcomes, forecasts and simulated value differences.
+
+With three reviews in every strategy, review costs cancel. Each additional
+fraud label covered contributes 1,425 illustrative units (70% of 2,000 plus
+25 avoided false review cost). These assumptions are fixed for this exercise,
+independent of the daily simulator. No money is recovered by the app.
+
 Try explaining which cases changed your mind before looking at the labels.
 A tie in total labels covered can still mean different cases were missed.
 
@@ -157,7 +176,7 @@ After installing dependencies and activating the environment:
 python -m unittest discover -s tests -t . -v
 ```
 
-The suite has 115 tests, using controlled temporary databases. An additional
+The suite has 118 tests, using controlled temporary databases. An additional
 Streamlit AppTest check of the committed demo snapshot successfully displayed
 2,579 / 116 / 16 with no full local database.
 

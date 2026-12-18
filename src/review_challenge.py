@@ -40,7 +40,39 @@ def validate(picks, labels):
         raise ValueError("Select three distinct cases.")
 
 
-def score(labels, independent, suggested, final, reason):
+def forecast_score(percent, hits):
+    """Score the event that at least two selected transfers have a fraud label."""
+    if percent is None:
+        return None
+    if type(percent) is not int or not 0 <= percent <= 100:
+        raise ValueError("Confidence must be an integer from 0 to 100.")
+    return (percent - 100 * int(hits >= 2)) ** 2 / 10000
+
+
+def review_changes(detail):
+    counts = {"Followed": 0, "Held override": 0, "New override": 0, "Kept agreement": 0}
+    for row in detail:
+        first, rule, final = row["Independent"], row["Rule"], row["Final"]
+        if first != rule:
+            action = "Followed" if final == rule else "Held override"
+        else:
+            action = "Kept agreement" if final == rule else "New override"
+        counts[action] += 1
+        row["Response"] = action
+        correct = final == bool(row["Synthetic label"])
+        for field, comparison in (("vs first", first), ("vs rule", rule)):
+            row[field] = "Unchanged" if comparison == final else (
+                "Corrected" if correct else "Worsened")
+    return counts
+
+
+def confidence_input(key):
+    return st.number_input("Chance that at least two of your three picks have fraud labels (%)",
+                           min_value=0, max_value=100, value=None, step=1,
+                           placeholder="Optional", key=key)
+
+
+def score(labels, independent, suggested, final, reason, before=None, after=None):
     if reason not in REASONS:
         raise ValueError("Choose a reason.")
     summary = []
@@ -53,7 +85,17 @@ def score(labels, independent, suggested, final, reason):
                         "Labels missed": sum(labels.values()) - hits})
     detail = [{"Case": k, "Independent": k in independent, "Rule": k in suggested,
                "Final": k in final, "Synthetic label": labels[k]} for k in sorted(labels)]
-    return {"exercise": "Demo TRANSFER ranks 14–19 by amount, v1", "slots": SLOTS,
+    for row, percent in ((summary[0], before), (summary[2], after)):
+        row["Confidence (%)"] = percent
+        row["Squared error"] = forecast_score(percent, row["Labels covered"])
+    # Fixed workload cancels the per-review cost when comparing two selections.
+    assumptions = {"loss": 2000, "recovery_pct": 70, "extra_false_cost": 25}
+    per_hit = assumptions["loss"] * assumptions["recovery_pct"] / 100 + assumptions["extra_false_cost"]
+    gains = {row["Decision"]: (summary[2]["Labels covered"] - row["Labels covered"]) * per_hit
+             for row in summary[:2]}
+    return {"exercise": "Demo TRANSFER ranks 14–19 by amount, v2", "slots": SLOTS,
+            "responses": review_changes(detail), "assumptions": assumptions,
+            "simulated_final_gain_vs": gains, "forecast_event": "At least two labels covered",
             "reason": reason, "summary": summary, "cases": detail}
 
 
@@ -77,8 +119,10 @@ def render_challenge(sample):
     if "first_pick" not in state:
         picks = st.multiselect("1 · Choose three cases independently", options,
                                max_selections=SLOTS, key="initial_cases")
+        before = confidence_input("initial_forecast")
         if st.button("Lock choices and show rule", disabled=len(picks) != SLOTS):
             validate(picks, labels)
+            state.locked_forecast = before
             state.first_pick = picks.copy()
             st.rerun()
         return
@@ -87,9 +131,11 @@ def render_challenge(sample):
     if "review_result" not in state:
         final = st.multiselect("2 · Keep or revise your three cases", options,
                                default=state.first_pick, max_selections=SLOTS, key="final_cases")
+        after = confidence_input("final_forecast")
         reason = st.radio("What drove your final choice?", REASONS, index=None)
         if st.button("Reveal results", disabled=len(final) != SLOTS or reason is None):
-            state.review_result = score(labels, state.first_pick, suggested, final, reason)
+            state.review_result = score(labels, state.first_pick, suggested, final, reason,
+                                        state.locked_forecast, after)
             st.rerun()
         return
     report = state.review_result
@@ -98,13 +144,33 @@ def render_challenge(sample):
     st.write(f"Final vs amount rule — {last-rule:+d} labels covered at equal workload.")
     st.write("Reason — " + report["reason"])
     st.dataframe(report["summary"], hide_index=True)
+    st.caption("Confidence refers to covering at least two labels. Squared error is the "
+               "distance between your probability and the 0 or 1 outcome, squared. "
+               "Lower is better. One round cannot measure calibration.")
+    st.subheader("Where did your judgment differ?")
+    counts = report["responses"]
+    disagreements = counts["Followed"] + counts["Held override"]
+    if disagreements:
+        st.write(f"You followed the rule on {counts['Followed']} of {disagreements} initial "
+                 f"disagreements and held your choice on {counts['Held override']}.")
+    else:
+        st.write("Your first selection matched the rule. There were no disagreements to resolve.")
+    st.write(f"New overrides on previously agreed cases — {counts['New override']}.")
     st.dataframe(report["cases"], hide_index=True)
+    st.caption("Each transfer counts once. Swapping one pick changes two decisions. "
+               "Corrected means you added a labeled case or removed an unlabeled one.")
+    gains = report["simulated_final_gain_vs"]
+    st.write(f"Simulated final gain in dataset units — {gains['Independent']:+,.0f} vs first choice "
+             f"and {gains['Amount rule']:+,.0f} vs rule.")
+    st.caption("Fixed example independent of the simulator controls. Each extra label adds "
+               "70% of 2,000 in assumed recovery and avoids 25 in false review cost. "
+               "All selections use three reviews, so review costs cancel.")
     st.caption("One fixed, enriched sample. A change after advice does not establish "
                "a causal effect or predict reviewer performance. Replays reuse the same labels.")
     st.download_button("Download review comparison", json.dumps(report, indent=2),
                        "review_comparison.json", "application/json")
     def reset():
-        for key in ("exercise", "first_pick", "review_result"):
+        for key in ("exercise", "first_pick", "locked_forecast", "review_result"):
             state.pop(key, None)
 
     st.button("Replay same cases", on_click=reset)

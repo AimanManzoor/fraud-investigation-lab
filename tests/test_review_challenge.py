@@ -51,16 +51,48 @@ class ChallengeTests(unittest.TestCase):
         a.button[0].click().run()
         self.assertTrue(a.button[0].disabled)
         self.assertEqual(list(a.dataframe[0].value.columns), ["Case", "Step", "Amount"])
+        a.number_input(key="initial_forecast").set_value(70)
         a.multiselect[0].set_value(list("ABC")).run()
         a.button[0].click().run()
         self.assertEqual(len(a.dataframe), 1)
         self.assertTrue(a.button[0].disabled)
+        a.number_input(key="final_forecast").set_value(90)
         a.multiselect[0].set_value(list("DEF"))
         a.radio[0].set_value(REASONS[0]).run()
         a.button[0].click().run()
         self.assertFalse(a.exception)
         self.assertEqual(len(a.dataframe), 3)
+        self.assertEqual(list(a.dataframe[1].value["Confidence (%)"].dropna()), [70, 90])
         self.assertIn("Synthetic label", a.dataframe[-1].value.columns)
         a.button[0].click().run()
         self.assertFalse(a.dataframe)
+        self.assertNotIn("locked_forecast", a.session_state)
         self.assertFalse(a.exception)
+
+    def test_following_can_help_or_hurt(self):
+        labels = dict(zip("ABCDEF", (0, 0, 0, 1, 1, 1)))
+        for initial, final, gain, outcome in (("ABC", "DEF", 4275, "Corrected"),
+                                              ("DEF", "ABC", -4275, "Worsened")):
+            report = score(labels, initial, final, final, REASONS[3], 20, 80)
+            self.assertEqual(report["responses"]["Followed"], 6)
+            self.assertEqual(report["simulated_final_gain_vs"]["Independent"], gain)
+            self.assertTrue(all(r["vs first"] == outcome for r in report["cases"]))
+
+    def test_overrides_and_equal_score_swaps(self):
+        labels = dict(zip("ABCDEF", (0, 0, 0, 1, 1, 1)))
+        result = score(labels, "ABD", "ACD", "ABE", REASONS[1], 0, 100)
+        self.assertEqual(result["responses"], {"Followed": 0, "Held override": 2,
+                                               "New override": 2, "Kept agreement": 2})
+        self.assertEqual(result["simulated_final_gain_vs"]["Independent"], 0)
+        self.assertEqual(result["summary"][0]["Squared error"], 0)
+        self.assertEqual(result["summary"][2]["Squared error"], 1)
+
+    def test_forecast_optional_and_bounded(self):
+        labels = dict(zip("ABCDEF", (0, 0, 0, 1, 1, 1)))
+        result = score(labels, "ADE", "ADE", "ADE", REASONS[0], after=80)
+        self.assertEqual(result["responses"]["Kept agreement"], 6)
+        self.assertIsNone(result["summary"][0]["Squared error"])
+        self.assertEqual(result["summary"][2]["Squared error"], 0.04)
+        for percent in (-1, 101, True):
+            with self.assertRaises(ValueError):
+                score(labels, "ADE", "ADE", "ADE", REASONS[0], before=percent)
