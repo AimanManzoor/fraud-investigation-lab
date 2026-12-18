@@ -7,6 +7,7 @@ import streamlit as st
 
 from src.fraud_economics import economics
 from src.investigation_priority import replay
+from src.review_challenge import render_challenge
 from src.explorer import TYPES, explore
 from src.cohort_dashboard import render_cohort_dashboard
 from src.demo import NOTICE, explore_demo
@@ -88,6 +89,8 @@ def main(database=None):
         st.session_state.pop("explorer_result", None)
         st.session_state.pop("legacy_evaluation", None)
         st.session_state.pop("candidate_comparison", None)
+        for key in ("exercise", "first_pick", "review_result"):
+            st.session_state.pop(key, None)
         st.session_state.pop("queue_snapshot", None)
         st.session_state["explorer_source"] = source_key
 
@@ -195,6 +198,10 @@ def main(database=None):
             ], hide_index=True)
             st.download_button('Download rule comparison', json.dumps(comparison, indent=2),
                                file_name=f"candidate_comparison_{comparison['source_kind']}.json", mime='application/json')
+
+    if query is explore_demo:
+        with st.expander("Human vs rule · three review slots"):
+            render_challenge(database)
 
     with st.expander("Simulate investigation costs and daily capacity"):
         render_simulator(database, "demo" if query is explore_demo else "full", source_key, rule_threshold)

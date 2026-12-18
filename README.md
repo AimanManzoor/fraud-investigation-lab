@@ -10,6 +10,26 @@ evaluating fraud-alert methods, and supporting evidence-based human review.
 Interactive transaction exploration using Streamlit, Python, and SQLite.
 
 
+## Can you improve on the amount rule?
+
+Choose **Demo sample** and open **Human vs rule · three review slots**.
+Start the challenge and pick three of six transfers before seeing the rule's
+recommendation. Lock your choices, then keep or revise them and choose a
+reason. **Reveal results** compares your first choice, the rule and your final
+choice at exactly three reviews each. Inspect individual swaps and download
+the JSON comparison. Decisions live in session memory only.
+
+Try explaining which cases changed your mind before looking at the labels.
+A tie in total labels covered can still mean different cases were missed.
+
+This fixed teaching exercise uses demo transfers ranked 14–19 by descending
+amount, breaking ties by step and record ID. It ignores filters and daily queue
+settings. The rule recommends the three largest in that group. The exercise
+hides labels until reveal, though the separate explorer can expose them.
+The enriched sample and timing patterns can give away outcomes. Replaying
+the same cases is practice, not independent evidence of reviewer skill,
+automation bias or real-world fraud detection performance.
+
 ## How many alerts can a team afford to review?
 
 1. Choose **Demo sample**. In **Compare an experimental alert rule**, set the threshold to `2000000`.
@@ -137,7 +157,7 @@ After installing dependencies and activating the environment:
 python -m unittest discover -s tests -t . -v
 ```
 
-The suite has 111 tests, using controlled temporary databases. An additional
+The suite has 115 tests, using controlled temporary databases. An additional
 Streamlit AppTest check of the committed demo snapshot successfully displayed
 2,579 / 116 / 16 with no full local database.
 
